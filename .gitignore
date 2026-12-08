@@ -1,0 +1,14 @@
+# Environment variables (NEVER push database passwords)
+.env
+
+# Python cache & virtual environments
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+
+# IDE & OS files
+.vscode/
+.DS_Store
+Thumbs.db
