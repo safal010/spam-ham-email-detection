@@ -7,20 +7,38 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+def _get_config(key, default=""):
+    """Read from environment variables first, then Streamlit Cloud secrets."""
+    val = os.getenv(key)
+    if val:
+        return val
+    try:
+        import streamlit as st
+        if key in st.secrets:
+            return str(st.secrets[key])
+    except Exception:
+        pass
+    return default
+
+
 def get_connection():
-    """Create and return a PostgreSQL connection using .env credentials."""
+    """Use cloud DATABASE_URL if set; otherwise fall back to local PostgreSQL."""
+    database_url = _get_config("DATABASE_URL")
+    if database_url:
+        return psycopg.connect(database_url, connect_timeout=10)
+
     conninfo = make_conninfo(
-        host=os.getenv("DB_HOST", "localhost"),
-        port=os.getenv("DB_PORT", "5432"),
-        dbname=os.getenv("DB_NAME", "spam_detector_db"),
-        user=os.getenv("DB_USER", "postgres"),
-        password=os.getenv("DB_PASSWORD", ""),
+        host=_get_config("DB_HOST", "localhost"),
+        port=_get_config("DB_PORT", "5432"),
+        dbname=_get_config("DB_NAME", "spam_detector_db"),
+        user=_get_config("DB_USER", "postgres"),
+        password=_get_config("DB_PASSWORD", ""),
     )
-    return psycopg.connect(conninfo, connect_timeout=3)
+    return psycopg.connect(conninfo, connect_timeout=5)
 
 
 def init_db():
-    """Test connection and create the prediction_logs table if it does not exist."""
+    """Verify connection and auto-create the prediction_logs table if missing."""
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
@@ -145,7 +163,6 @@ def clear_logs():
         return False
 
 
-# Run `python db.py` to test PostgreSQL independently before launching Streamlit
 if __name__ == "__main__":
     ok, msg = init_db()
     if ok:
