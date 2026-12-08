@@ -11,7 +11,7 @@ import streamlit as st
 # Page Configuration & Custom CSS
 # ==========================================
 st.set_page_config(
-    page_title="ShieldAI - Multilingual Spam Detector",
+    page_title="ThreatTrace - Multilingual Spam Detector",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -24,82 +24,110 @@ st.markdown("""
         max-width: 1180px;
     }
     .hero-card {
-        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-        border: 1px solid #334155;
-        border-radius: 14px;
+        background: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        border-radius: 12px;
         padding: 1.4rem 1.75rem;
         margin-bottom: 1.4rem;
-        color: #f8fafc;
+        color: #0F172A;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
     .hero-title {
-        font-size: 1.75rem;
+        font-size: 1.7rem;
         font-weight: 700;
-        margin: 0 0 0.35rem 0;
+        color: #0F172A;
+        margin: 0 0 0.3rem 0;
         letter-spacing: -0.02em;
     }
     .hero-subtitle {
-        color: #94a3b8;
+        color: #475569;
         font-size: 0.95rem;
         margin: 0;
     }
     .lang-pill {
         display: inline-block;
-        background: rgba(56, 189, 248, 0.14);
-        color: #38bdf8;
-        border: 1px solid rgba(56, 189, 248, 0.35);
+        background: #F1F5F9;
+        color: #1E293B;
+        border: 1px solid #CBD5E1;
         border-radius: 999px;
-        padding: 0.18rem 0.65rem;
+        padding: 0.18rem 0.7rem;
         font-size: 0.78rem;
         font-weight: 600;
         margin-right: 0.4rem;
-        margin-top: 0.65rem;
+        margin-top: 0.7rem;
     }
+    /* Semantic Status Banners: Red (Spam), Amber (Warning), Green (Ham) */
     .verdict-spam {
-        background: linear-gradient(135deg, rgba(220, 38, 38, 0.18), rgba(153, 27, 27, 0.12));
-        border: 1px solid rgba(248, 113, 113, 0.45);
-        border-left: 6px solid #ef4444;
-        border-radius: 12px;
-        padding: 1.15rem 1.3rem;
+        background: #FEF2F2;
+        border: 1px solid #FECACA;
+        border-left: 6px solid #DC2626;
+        border-radius: 10px;
+        padding: 1.1rem 1.25rem;
         margin-bottom: 1rem;
+        color: #7F1D1D;
+    }
+    .verdict-warn {
+        background: #FFFBEB;
+        border: 1px solid #FDE68A;
+        border-left: 6px solid #D97706;
+        border-radius: 10px;
+        padding: 1.1rem 1.25rem;
+        margin-bottom: 1rem;
+        color: #78350F;
     }
     .verdict-ham {
-        background: linear-gradient(135deg, rgba(22, 163, 74, 0.18), rgba(21, 128, 61, 0.12));
-        border: 1px solid rgba(74, 222, 128, 0.45);
-        border-left: 6px solid #22c55e;
-        border-radius: 12px;
-        padding: 1.15rem 1.3rem;
+        background: #F0FDF4;
+        border: 1px solid #BBF7D0;
+        border-left: 6px solid #16A34A;
+        border-radius: 10px;
+        padding: 1.1rem 1.25rem;
         margin-bottom: 1rem;
+        color: #14532D;
     }
     .verdict-title {
-        font-size: 1.3rem;
+        font-size: 1.22rem;
         font-weight: 700;
         margin: 0 0 0.25rem 0;
     }
     .verdict-sub {
         font-size: 0.9rem;
-        opacity: 0.9;
         margin: 0;
     }
+    /* High-Contrast Semantic Keyword Chips */
     .chip-spam {
         display: inline-block;
-        background: rgba(239, 68, 68, 0.16);
-        color: #fca5a5;
-        border: 1px solid rgba(239, 68, 68, 0.4);
+        background: #FEF2F2;
+        color: #B91C1C;
+        border: 1px solid #FCA5A5;
         border-radius: 6px;
         padding: 0.15rem 0.55rem;
         font-family: monospace;
         font-size: 0.85rem;
+        font-weight: 600;
+        margin: 0.2rem 0.3rem 0.2rem 0;
+    }
+    .chip-warn {
+        display: inline-block;
+        background: #FFFBEB;
+        color: #B45309;
+        border: 1px solid #FCD34D;
+        border-radius: 6px;
+        padding: 0.15rem 0.55rem;
+        font-family: monospace;
+        font-size: 0.85rem;
+        font-weight: 600;
         margin: 0.2rem 0.3rem 0.2rem 0;
     }
     .chip-ham {
         display: inline-block;
-        background: rgba(34, 197, 94, 0.16);
-        color: #86efac;
-        border: 1px solid rgba(34, 197, 94, 0.4);
+        background: #F0FDF4;
+        color: #15803D;
+        border: 1px solid #86EFAC;
         border-radius: 6px;
         padding: 0.15rem 0.55rem;
         font-family: monospace;
         font-size: 0.85rem;
+        font-weight: 600;
         margin: 0.2rem 0.3rem 0.2rem 0;
     }
 </style>
@@ -168,7 +196,7 @@ def detect_script(text):
     return " + ".join(scripts) if scripts else "Numeric / Symbols"
 
 
-def explain_prediction(cleaned_text, pred_label):
+def explain_prediction(cleaned_text, is_risky):
     vec = vectorizer.transform([cleaned_text]).toarray()[0]
     contributions = vec * feature_weights
 
@@ -186,12 +214,12 @@ def explain_prediction(cleaned_text, pred_label):
         parts = token.split()
 
         if len(parts) == 1 and parts[0] in SPECIAL_TOKEN_DESCRIPTIONS:
-            if (pred_label == 1 and score > 0) or (pred_label == 0 and score < 0):
+            if (is_risky and score > 0) or (not is_risky and score < 0):
                 detected_signals.append((abs(score), SPECIAL_TOKEN_DESCRIPTIONS[parts[0]]))
         elif not any(p in SPECIAL_TOKEN_DESCRIPTIONS for p in parts):
-            if pred_label == 1 and score > 0:
+            if is_risky and score > 0:
                 keyword_impacts.append((score, token))
-            elif pred_label == 0 and score < 0:
+            elif not is_risky and score < 0:
                 keyword_impacts.append((abs(score), token))
 
     detected_signals.sort(reverse=True)
@@ -243,9 +271,10 @@ with st.sidebar:
         max_value=90,
         value=50,
         step=5,
-        help="Messages with a spam probability above this cutoff are flagged as SPAM."
+        help="Messages at or above this spam probability are flagged as SPAM. Scores within 15% below trigger an amber warning."
     )
-    st.caption(f"Current cutoff: **{spam_threshold}%** probability")
+    warn_floor = max(10, spam_threshold - 15)
+    st.caption(f"Warning band: **{warn_floor}% - {spam_threshold - 1}%** | Spam cutoff: **{spam_threshold}%+**")
 
     st.divider()
     st.subheader("Session Summary")
@@ -276,8 +305,8 @@ with st.sidebar:
 # ==========================================
 st.markdown("""
 <div class="hero-card">
-    <div class="hero-title">ShieldAI - Multilingual Spam & Phishing Detector</div>
-    <p class="hero-subtitle">Real-time NLP classification with explainable feature attribution.</p>
+    <div class="hero-title">ThreatTrace - Multilingual Spam & Phishing Detector</div>
+    <p class="hero-subtitle">High-contrast NLP classification with semantic risk tiers and feature attribution.</p>
     <div>
         <span class="lang-pill">English</span>
         <span class="lang-pill">हिन्दी (Hindi)</span>
@@ -337,35 +366,44 @@ with right_col:
                 ham_prob = probs[0] * 100
                 spam_prob = probs[1] * 100
 
-                pred = 1 if spam_prob >= spam_threshold else 0
-                verdict_str = "SPAM" if pred == 1 else "HAM"
+                is_spam = spam_prob >= spam_threshold
+                is_borderline = (not is_spam) and (spam_prob >= warn_floor)
+                verdict_str = "SPAM" if is_spam else ("WARNING" if is_borderline else "HAM")
 
-                if pred == 1:
+                if is_spam:
                     st.markdown(f"""
                     <div class="verdict-spam">
                         <div class="verdict-title">SPAM / PHISHING DETECTED</div>
                         <p class="verdict-sub">Spam risk is <b>{spam_prob:.1f}%</b> (exceeds your {spam_threshold}% threshold).</p>
                     </div>
                     """, unsafe_allow_html=True)
+                elif is_borderline:
+                    st.markdown(f"""
+                    <div class="verdict-warn">
+                        <div class="verdict-title">WARNING - BORDERLINE SUSPICIOUS</div>
+                        <p class="verdict-sub">Spam risk is <b>{spam_prob:.1f}%</b> (below your {spam_threshold}% spam cutoff, but contains elevated risk signals).</p>
+                    </div>
+                    """, unsafe_allow_html=True)
                 else:
                     st.markdown(f"""
                     <div class="verdict-ham">
-                        <div class="verdict-title">HAM - LEGITIMATE MESSAGE</div>
-                        <p class="verdict-sub">Legitimate confidence is <b>{ham_prob:.1f}%</b> (below your {spam_threshold}% spam threshold).</p>
+                        <div class="verdict-title">HAM - SAFE MESSAGE</div>
+                        <p class="verdict-sub">Safe confidence is <b>{ham_prob:.1f}%</b> (well below your {spam_threshold}% spam threshold).</p>
                     </div>
                     """, unsafe_allow_html=True)
 
                 m1, m2, m3 = st.columns(3)
                 m1.metric("Spam Risk", f"{spam_prob:.1f}%")
-                m2.metric("Ham Confidence", f"{ham_prob:.1f}%")
-                m3.metric("Verdict", verdict_str)
+                m2.metric("Safe Confidence", f"{ham_prob:.1f}%")
+                m3.metric("Status", verdict_str)
 
                 st.progress(int(round(spam_prob)))
 
-                top_signals, top_words = explain_prediction(cleaned, pred)
+                is_risky = is_spam or is_borderline
+                top_signals, top_words = explain_prediction(cleaned, is_risky)
                 st.markdown("#### Why this classification?")
 
-                if pred == 1:
+                if is_spam:
                     st.write("This message contains patterns strongly associated with unsolicited or fraudulent messages:")
                     for signal in top_signals:
                         st.markdown(f"- {signal}")
@@ -374,6 +412,15 @@ with right_col:
                         st.markdown(f"- **High-risk words & phrases:**<br>{chips}", unsafe_allow_html=True)
                     if not top_signals and not top_words:
                         st.markdown("- Character n-gram patterns closely match known spam structures.")
+                elif is_borderline:
+                    st.write("This message sits in the amber review zone due to mixed signals:")
+                    for signal in top_signals:
+                        st.markdown(f"- {signal}")
+                    if top_words:
+                        chips = "".join(f'<span class="chip-warn">{html.escape(w)}</span>' for w in top_words)
+                        st.markdown(f"- **Flagged words & phrases:**<br>{chips}", unsafe_allow_html=True)
+                    if not top_signals and not top_words:
+                        st.markdown("- Moderate similarity to promotional or automated message templates.")
                 else:
                     st.write("This message reads like normal conversation without strong scam indicators:")
                     if top_words:
