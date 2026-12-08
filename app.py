@@ -1,17 +1,17 @@
+from datetime import datetime
 import html
 import os
 import re
 import joblib
 import numpy as np
+import pandas as pd
 import streamlit as st
-import db
 
 # ==========================================
 # Page Configuration & Custom CSS
 # ==========================================
 st.set_page_config(
-    page_title="ShieldAI • Multilingual Spam Detector",
-    page_icon="🛡️",
+    page_title="ShieldAI - Multilingual Spam Detector",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -106,10 +106,8 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ==========================================
-# Initialize DB & Load ML Model
+# Load ML Model
 # ==========================================
-db_connected, db_status_msg = db.init_db()
-
 @st.cache_resource
 def load_model_and_weights():
     model = joblib.load("spam_detector_pipeline.joblib")
@@ -119,11 +117,20 @@ def load_model_and_weights():
     feature_names = vectorizer.get_feature_names_out()
     return model, vectorizer, feature_names, weights
 
+
 if not os.path.exists("spam_detector_pipeline.joblib"):
     st.error("Could not find 'spam_detector_pipeline.joblib'. Run 'python spam_detector.py' first.")
     st.stop()
 
 pipeline, vectorizer, feature_names, feature_weights = load_model_and_weights()
+
+# ==========================================
+# Session State Initialization
+# ==========================================
+if "message_input" not in st.session_state:
+    st.session_state.message_input = ""
+if "session_logs" not in st.session_state:
+    st.session_state.session_logs = []
 
 # ==========================================
 # Preprocessing, Script Detection & Explainability
@@ -137,6 +144,7 @@ SPECIAL_TOKEN_DESCRIPTIONS = {
     "numtoken": "Contains **numeric figures or reference codes** (amounts, dates, or IDs)",
 }
 
+
 def clean_multilingual(text):
     text = html.unescape(str(text)).lower()
     text = text.translate(DEVANAGARI_DIGITS)
@@ -148,6 +156,7 @@ def clean_multilingual(text):
     text = re.sub(r"[^a-z\u0900-\u097f\u4e00-\u9fff\s]", " ", text)
     return re.sub(r"\s+", " ", text).strip()
 
+
 def detect_script(text):
     scripts = []
     if re.search(r"[a-zA-Z]", text):
@@ -157,6 +166,7 @@ def detect_script(text):
     if re.search(r"[\u4e00-\u9fff]", text):
         scripts.append("Chinese (中文)")
     return " + ".join(scripts) if scripts else "Numeric / Symbols"
+
 
 def explain_prediction(cleaned_text, pred_label):
     vec = vectorizer.transform([cleaned_text]).toarray()[0]
@@ -188,38 +198,36 @@ def explain_prediction(cleaned_text, pred_label):
     keyword_impacts.sort(reverse=True)
     return [d for _, d in detected_signals[:3]], [w for _, w in keyword_impacts[:6]]
 
+
 # ==========================================
 # Sample Presets
 # ==========================================
-if "message_input" not in st.session_state:
-    st.session_state.message_input = ""
-
 SAMPLE_MESSAGES = {
     "Select a sample preset...": "",
-    "🇬🇧 English — Billing Phishing (Spam)": (
+    "English - Billing Phishing (Spam)": (
         "Your annual subscription for CloudSuite Enterprise ($489.00) will automatically renew tomorrow morning. "
         "If you did not authorize this renewal or wish to cancel before the charge processes, please reach out "
         "to our billing desk at +1 (800) 555-0199 between 8:00 AM and 6:00 PM EST."
     ),
-    "🇬🇧 English — Colleague Check-in (Ham)": (
+    "English - Colleague Check-in (Ham)": (
         "Hey, can you call me when you're free? I left the updated project notes in your email before lunch."
     ),
-    "🇮🇳 Hindi — Prize Scam (Spam)": (
+    "Hindi - Prize Scam (Spam)": (
         "बधाई हो! आपने ₹25,000 जीते हैं। अभी क्लेम करने के लिए http://win-cash.in पर क्लिक करें।"
     ),
-    "🇮🇳 Hindi — Office Meeting (Ham)": (
+    "Hindi - Office Meeting (Ham)": (
         "कल की मीटिंग के नोट्स मैंने तुम्हारे ईमेल पर भेज दिए हैं, कृपया देख लेना।"
     ),
-    "🇳🇵 Nepali — Lottery Scam (Spam)": (
+    "Nepali - Lottery Scam (Spam)": (
         "बधाई छ! तपाईंले रु ५०,००० को चिठ्ठा जित्नुभएको छ। पुरस्कार दाबी गर्न 9801122334 मा फोन गर्नुहोस्।"
     ),
-    "🇳🇵 Nepali — Evening Meetup (Ham)": (
+    "Nepali - Evening Meetup (Ham)": (
         "दाइ आज बेलुका कति बजे भेट्ने हो? कीर्तिपुर चोकमा बसौं है।"
     ),
-    "🇨🇳 Chinese — Jackpot Link (Spam)": (
+    "Chinese - Jackpot Link (Spam)": (
         "恭喜您获得¥10,000大奖，请点击 www.lucky-draw.cn 立即领取！"
     ),
-    "🇨🇳 Chinese — Project Update (Ham)": (
+    "Chinese - Project Update (Ham)": (
         "你好，明天的项目报告我已经发到你邮箱了，请查收。"
     ),
 }
@@ -228,7 +236,7 @@ SAMPLE_MESSAGES = {
 # Sidebar
 # ==========================================
 with st.sidebar:
-    st.header("⚙️ Detection Settings")
+    st.header("Detection Settings")
     spam_threshold = st.slider(
         "Spam Decision Threshold (%)",
         min_value=20,
@@ -240,25 +248,23 @@ with st.sidebar:
     st.caption(f"Current cutoff: **{spam_threshold}%** probability")
 
     st.divider()
-    st.subheader("🐘 PostgreSQL Database")
-    if db_connected:
-        st.success(f"● {db_status_msg}")
-        stats = db.get_stats()
-        s1, s2, s3 = st.columns(3)
-        s1.metric("Total", stats["total"])
-        s2.metric("Spam", stats["spam"])
-        s3.metric("Ham", stats["ham"])
+    st.subheader("Session Summary")
+    total_count = len(st.session_state.session_logs)
+    spam_count = sum(1 for row in st.session_state.session_logs if row["Verdict"] == "SPAM")
+    ham_count = total_count - spam_count
 
-        if stats["total"] > 0:
-            if st.button("🗑️ Clear Database Logs", use_container_width=True):
-                db.clear_logs()
-                st.rerun()
-    else:
-        st.error("● Database Offline")
-        st.caption(f"Run `python db.py` to debug:\n`{db_status_msg}`")
+    s1, s2, s3 = st.columns(3)
+    s1.metric("Total", total_count)
+    s2.metric("Spam", spam_count)
+    s3.metric("Ham", ham_count)
+
+    if total_count > 0:
+        if st.button("Clear Session History", use_container_width=True):
+            st.session_state.session_logs = []
+            st.rerun()
 
     st.divider()
-    st.subheader("🧠 Model Architecture")
+    st.subheader("Model Architecture")
     st.markdown("""
     - **Features:** Word `(1,2)` + Char `(2,4)` TF-IDF
     - **Classifier:** Calibrated Linear SVM
@@ -270,13 +276,13 @@ with st.sidebar:
 # ==========================================
 st.markdown("""
 <div class="hero-card">
-    <div class="hero-title">🛡️ ShieldAI • Multilingual Spam & Phishing Detector</div>
-    <p class="hero-subtitle">Real-time NLP classification with explainable feature attribution & PostgreSQL logging.</p>
+    <div class="hero-title">ShieldAI - Multilingual Spam & Phishing Detector</div>
+    <p class="hero-subtitle">Real-time NLP classification with explainable feature attribution.</p>
     <div>
-        <span class="lang-pill">🇬🇧 English</span>
-        <span class="lang-pill">🇮🇳 हिन्दी (Hindi)</span>
-        <span class="lang-pill">🇳🇵 नेपाली (Nepali)</span>
-        <span class="lang-pill">🇨🇳 中文 (Chinese)</span>
+        <span class="lang-pill">English</span>
+        <span class="lang-pill">हिन्दी (Hindi)</span>
+        <span class="lang-pill">नेपाली (Nepali)</span>
+        <span class="lang-pill">中文 (Chinese)</span>
     </div>
 </div>
 """, unsafe_allow_html=True)
@@ -288,7 +294,7 @@ left_col, right_col = st.columns([1.15, 1], gap="large")
 
 with left_col:
     with st.container(border=True):
-        st.subheader("✉️ Message Input")
+        st.subheader("Message Input")
 
         selected_preset = st.selectbox(
             "Load a test example:",
@@ -312,7 +318,7 @@ with left_col:
 
         btn_col1, btn_col2 = st.columns([3, 1])
         with btn_col1:
-            analyze_clicked = st.button("🔍 Analyze & Save to DB", type="primary", use_container_width=True)
+            analyze_clicked = st.button("Analyze Message", type="primary", use_container_width=True)
         with btn_col2:
             if st.button("Clear", use_container_width=True):
                 st.session_state.message_input = ""
@@ -320,7 +326,7 @@ with left_col:
 
 with right_col:
     with st.container(border=True):
-        st.subheader("📊 Analysis & Explanation")
+        st.subheader("Analysis & Explanation")
 
         if analyze_clicked:
             if not user_text.strip():
@@ -337,14 +343,14 @@ with right_col:
                 if pred == 1:
                     st.markdown(f"""
                     <div class="verdict-spam">
-                        <div class="verdict-title">🚨 SPAM / PHISHING DETECTED</div>
+                        <div class="verdict-title">SPAM / PHISHING DETECTED</div>
                         <p class="verdict-sub">Spam risk is <b>{spam_prob:.1f}%</b> (exceeds your {spam_threshold}% threshold).</p>
                     </div>
                     """, unsafe_allow_html=True)
                 else:
                     st.markdown(f"""
                     <div class="verdict-ham">
-                        <div class="verdict-title">✅ HAM — LEGITIMATE MESSAGE</div>
+                        <div class="verdict-title">HAM - LEGITIMATE MESSAGE</div>
                         <p class="verdict-sub">Legitimate confidence is <b>{ham_prob:.1f}%</b> (below your {spam_threshold}% spam threshold).</p>
                     </div>
                     """, unsafe_allow_html=True)
@@ -357,7 +363,7 @@ with right_col:
                 st.progress(int(round(spam_prob)))
 
                 top_signals, top_words = explain_prediction(cleaned, pred)
-                st.markdown("#### 💡 Why this classification?")
+                st.markdown("#### Why this classification?")
 
                 if pred == 1:
                     st.write("This message contains patterns strongly associated with unsolicited or fraudulent messages:")
@@ -377,23 +383,24 @@ with right_col:
                         st.markdown(f"- {signal}")
                     st.markdown("- **No suspicious links, prize claims, or callback traps** outweighed its normal context.")
 
-                if db_connected:
-                    reasons = ", ".join(top_words) if top_words else "Structural / character patterns"
-                    if db.save_prediction(
-                        user_text.strip(), script_label, verdict_str,
-                        spam_prob, ham_prob, spam_threshold, reasons
-                    ):
-                        st.toast("Saved prediction to PostgreSQL!", icon="🐘")
+                reasons = ", ".join(top_words) if top_words else "Structural / character patterns"
+                st.session_state.session_logs.insert(0, {
+                    "Verdict": verdict_str,
+                    "Spam %": f"{spam_prob:.1f}%",
+                    "Script": script_label,
+                    "Key Signals": reasons,
+                    "Message": user_text.strip(),
+                    "Time": datetime.now().strftime("%H:%M:%S"),
+                })
         else:
-            st.info("👈 Paste a message or choose a preset on the left, then click **Analyze & Save to DB**.")
+            st.info("Paste a message or choose a preset on the left, then click **Analyze Message**.")
 
 # ==========================================
-# Persistent PostgreSQL History Table
+# Session History Table
 # ==========================================
-if db_connected:
-    st.markdown("### 🐘 PostgreSQL Prediction History")
-    history_df = db.get_history_df(limit=25)
-    if not history_df.empty:
-        st.dataframe(history_df, use_container_width=True, hide_index=True)
-    else:
-        st.caption("No predictions logged in PostgreSQL yet. Analyze a message above to record your first row!")
+st.markdown("### Session Prediction History")
+if st.session_state.session_logs:
+    history_df = pd.DataFrame(st.session_state.session_logs[:25])
+    st.dataframe(history_df, use_container_width=True, hide_index=True)
+else:
+    st.caption("No messages analyzed in this session yet. Test a message above to see the breakdown here.")
